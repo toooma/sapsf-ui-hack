@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         SAP SuccessFactors UI Hack
 // @namespace    https://github.com/toooma/sapsf-ui-hack
-// @version      1.7.7
+// @version      1.7.8
 // @description  Enhances SAP SuccessFactors UI.
 // @match        https://hcm55.sapsf.eu/*
 // @match        https://hcm55preview.sapsf.eu/*
@@ -1120,6 +1120,7 @@
 
     let checkboxDone = false;
     let userDone = false;
+    let userSearchStarted = false;
 
     function tickCheckbox() {
       const checkbox = document.querySelector(checkboxSelector);
@@ -1132,9 +1133,34 @@
     function trySetUser() {
       const input = document.querySelector(userSelector);
       if (!isJuicReady(input)) return false;
-      const success = juicSetValue(input, `${userId}`);
-      if (success) console.log("✅ Document Generator user prefilled:", userId);
-      return success;
+
+      if (!userSearchStarted) {
+        userSearchStarted = juicSetValue(input, String(userId));
+        if (!userSearchStarted) return false;
+      }
+
+      const listId = input.getAttribute("aria-owns");
+      const list = listId && document.getElementById(listId);
+      if (!list) return false;
+
+      const option = [...list.querySelectorAll('[role="option"]')].find(item => {
+        const image = item.querySelector('img[src*="ps_p_uid="]');
+        if (!image) return false;
+
+        try {
+          return new URL(image.src, window.location.href)
+            .searchParams.get("ps_p_uid") === String(userId);
+        } catch {
+          return false;
+        }
+      });
+
+      if (!option) return false;
+
+      // The option's JUIC click handler commits its worker object to the field.
+      option.click();
+      console.log("✅ Document Generator user selected:", userId);
+      return true;
     }
 
     function tryInit() {
@@ -1161,7 +1187,8 @@
         "onkeydown",
         "onkeyup",
         "aria-label",
-        "aria-checked"
+        "aria-checked",
+        "aria-owns"
       ]
     });
 
@@ -1172,8 +1199,10 @@
       }
       if (!document.querySelector(userSelector)) {
         console.warn("⚠️ Document Generator User input was not found.");
-      } else {
+      } else if (!userSearchStarted) {
         console.warn("⚠️ Document Generator User input found, but JUIC triggers were not ready.");
+      } else {
+        console.warn(`⚠️ Document Generator suggestion for user ${userId} was not found; no option was selected.`);
       }
     }, timeoutMs);
   }
