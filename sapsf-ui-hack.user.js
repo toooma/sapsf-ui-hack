@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         SAP SuccessFactors UI Hack
 // @namespace    https://github.com/toooma/sapsf-ui-hack
-// @version      1.8.0
+// @version      1.8.1
 // @description  Enhances SAP SuccessFactors UI.
 // @match        https://hcm55.sapsf.eu/*
 // @match        https://hcm55preview.sapsf.eu/*
@@ -564,6 +564,7 @@
     const SELECTED_ENRICHED_ATTR = "data-selected-work-profile-enriched-id";
 
     const profileDetailsCache = new Map();
+    const onboardingProcessIdCache = new Map();
 
     let profileEnrichScheduled = false;
 
@@ -612,6 +613,53 @@
         profileDetailsCache.delete(id);
         throw err;
       }
+    }
+
+    async function getOnboardingProcessId(userId) {
+      if (!userId) return null;
+      if (onboardingProcessIdCache.has(userId)) {
+        return onboardingProcessIdCache.get(userId);
+      }
+
+      const params = new URLSearchParams({
+        "$format": "json",
+        "$filter": `user eq '${String(userId).replace(/'/g, "''")}'`,
+        "$select": "processId"
+      });
+      const promise = fetchJson(`/odata/v2/ONB2Process?${params.toString()}`)
+        .then(data => data?.d?.results?.[0]?.processId ?? data?.d?.processId ?? null)
+        .catch(err => {
+          onboardingProcessIdCache.delete(userId);
+          throw err;
+        });
+      onboardingProcessIdCache.set(userId, promise);
+      return promise;
+    }
+
+    async function applyOnboardingLinkEnrichment() {
+      const label = document.querySelector('ui5-text[data-testid="onbNewHireLabel"]');
+      if (!label) return false;
+
+      const userId = findSelectedProfile(latestWorkProfiles)?.legacyId;
+      if (!userId) return false;
+
+      const processId = await getOnboardingProcessId(userId);
+      if (!processId || !label.isConnected) return false;
+
+      // The selected work profile can change while the request is in flight.
+      if (!sameId(findSelectedProfile(latestWorkProfiles)?.legacyId, userId)) return false;
+
+      if (label.getAttribute("data-onboarding-process-id") === String(processId)) return true;
+
+      const link = document.createElement("a");
+      link.href = `/xi/ui/onboarding2/pages/onb2Dashboard.xhtml#/onboarding/details/${encodeURIComponent(processId)}`;
+      link.textContent = label.textContent;
+      link.style.color = "inherit";
+      link.style.textDecoration = "underline";
+      link.style.setProperty("cursor", "pointer", "important");
+      label.replaceChildren(link);
+      label.setAttribute("data-onboarding-process-id", String(processId));
+      return true;
     }
 
     function findSelectedEmployment() {
@@ -862,6 +910,7 @@
       }
       orderWorkProfileItems(latestWorkProfiles);
       enrichSelectedEmployment(latestWorkProfiles);
+      safeRunAsync("Onboarding link enrichment", applyOnboardingLinkEnrichment);
     }
 
     function scheduleProfileEnrichment() {
