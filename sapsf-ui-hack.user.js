@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         SAP SuccessFactors UI Hack
 // @namespace    https://github.com/toooma/sapsf-ui-hack
-// @version      1.7.9
+// @version      1.8.0
 // @description  Enhances SAP SuccessFactors UI.
 // @match        https://hcm55.sapsf.eu/*
 // @match        https://hcm55preview.sapsf.eu/*
@@ -209,18 +209,23 @@
         "fromDate": asOf
       });
       const data = await fetchJson(`/odata/v2/restricted/EmpJob?${toQueryString(params)}`);
-      return data?.d?.results?.[0]?.userId || null;
+      const incumbent = data?.d?.results?.[0];
+      return incumbent?.userId || null;
     });
   }
 
-  const displayNameCache = new Map();
-  function fetchUserDisplayName(userId) {
+  const userDetailsCache = new Map();
+  function fetchUserDetails(userId) {
     if (!userId) return Promise.resolve(null);
-    return memoizeAsync(displayNameCache, userId, async () => {
+    return memoizeAsync(userDetailsCache, userId, async () => {
+      const params = new URLSearchParams({ "$format": "json", "$select": "displayName,email" });
       const data = await fetchJson(
-        `/odata/v2/restricted/User(%27${encodeURIComponent(userId)}%27)?%24format=json&%24select=displayName`
+        `/odata/v2/restricted/User(%27${encodeURIComponent(userId)}%27)?${toQueryString(params)}`
       );
-      return data?.d?.displayName || null;
+      return {
+        displayName: data?.d?.displayName || null,
+        email: data?.d?.email || null
+      };
     });
   }
 
@@ -1514,7 +1519,7 @@
           return false;
         }
 
-        const displayName = await fetchUserDisplayName(userId);
+        const user = await fetchUserDetails(userId);
 
         // Re-check after second async request.
         if (getPositionCodeFromPage() !== positionCode) {
@@ -1537,7 +1542,7 @@
           currentToolbar,
           positionCode,
           userId,
-          displayName,
+          user?.displayName,
           asOfDate
         );
 
@@ -2189,6 +2194,7 @@
     async function scrapeWorkflowApprovalData() {
       const workflowRequestId = new URLSearchParams(window.location.search).get("workflowRequestId");
       const userInfo = window.pageHeaderJsonData?.userInfo || {};
+      const workflowInitiator = text(document.querySelector(".actInfo .userDisplayName")) || null;
       const budgets = getBudgetDetails();
       let budgetSource = null;
       try {
@@ -2202,13 +2208,16 @@
       );
       const positionCode = fieldValue("Code");
       let contracteeName = fieldValue("Name of contractee");
+      let contracteeEmail = fieldValue("Email address of contractee");
       if (!contracteeName?.trim()) {
         try {
           const incumbentUserId = await fetchIncumbentUserId(
             positionCode,
             effectiveDate
           );
-          contracteeName = await fetchUserDisplayName(incumbentUserId);
+          const incumbent = await fetchUserDetails(incumbentUserId);
+          contracteeName = incumbent?.displayName || null;
+          contracteeEmail = incumbent?.email || null;
         } catch (err) {
           console.warn("Could not resolve incumbent as contractee:", err);
         }
@@ -2239,9 +2248,11 @@
         "Effective Date": effectiveDate,
         "Change DateTime": getChangeDateTime(),
         "Changed By": fieldValue("Changed By"),
+        "DI Contract Requestor": workflowInitiator,
         "Location": withoutTrailingCodes(fieldValue("Location")),
         "Job Class": withoutTrailingCodes(fieldValue("Academic/Non-Academic")),
         "Full Name": contracteeName || null,
+        "Email": contracteeEmail || null,
         "Dept/Unit": parenthesizedCode(fieldValue("Department")),
         "HR Partner": userInfo.fullName || null,
         "Contract Type": employeeSubgroup,
