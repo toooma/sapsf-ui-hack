@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         SAP SuccessFactors UI Hack
 // @namespace    https://github.com/toooma/sapsf-ui-hack
-// @version      1.7.8
+// @version      1.7.9
 // @description  Enhances SAP SuccessFactors UI.
 // @match        https://hcm55.sapsf.eu/*
 // @match        https://hcm55preview.sapsf.eu/*
@@ -1159,6 +1159,7 @@
 
       // The option's JUIC click handler commits its worker object to the field.
       option.click();
+      input.blur();
       console.log("✅ Document Generator user selected:", userId);
       return true;
     }
