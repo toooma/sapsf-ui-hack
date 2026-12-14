@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         SAP SuccessFactors UI Hack
 // @namespace    https://github.com/toooma/sapsf-ui-hack
-// @version      1.8.1
+// @version      1.8.2
 // @description  Enhances SAP SuccessFactors UI.
 // @match        https://hcm55.sapsf.eu/*
 // @match        https://hcm55preview.sapsf.eu/*
@@ -764,7 +764,7 @@
           "Dates",
           [
             profile?.hireDate
-              ? `${isAfterToday(profile?.hireDate) ? "🟡 Future Hire" : profile.isActive ? "🟢 Hire" : "⚫ Hire"}: ${profile.hireDate}`
+              ? `${isAfterToday(profile?.hireDate) ? "🟡 Future Hire" : !profile.isActive ? "⚫ Hire" : profile.workerType === "ONB" ? "🟡 Hire" : "🟢 Hire"}: ${profile.hireDate}`
               : null,
             profile?.companyExitDate ? `🔴 Exit: ${profile.companyExitDate}` : null
           ]
